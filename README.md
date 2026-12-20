@@ -292,7 +292,7 @@ MTGA_Draft_17Lands, like many other platforms, relies on MTG Arena's detailed lo
 
 The following solution is for P1P1. After you have selected a card, only Arena logs are used:
 
-- A screenshot is taken when you press the `Refresh` button. **enable the `Save P1P1 Screenshots` setting to store sent images.**
+- A screenshot of the **MTG Arena window only** (not the whole desktop) is taken when you press the `Refresh` button on Windows and macOS. **Confirm P1P1 Screenshot** is on by default whenever P1P1 OCR is on: a topmost preview asks before the image is sent. **enable the `Save P1P1 Screenshots` setting to store sent images.** If the Arena window cannot be found, OCR is skipped.
 - The application converts the image to a base64 string.
 - The string and a list of possible card names are sent to a Google Cloud Function (GCF).
 - The GCF uses Google Vision API for Optical Character Recognition (OCR). This API returns all text detected in the image.

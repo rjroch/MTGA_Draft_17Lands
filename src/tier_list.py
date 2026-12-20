@@ -7,6 +7,7 @@ from tkinter.ttk import Label, Button
 from pydantic import BaseModel
 from typing import Dict, Optional
 from src.scaled_window import ScaledWindow, identify_safe_coordinates
+from src.card_http import LANDS_API_HOSTS, fetch_json, parse_17lands_tier_id
 from src.logger import create_logger
 from src.constants import GRADE_ORDER_DICT, LETTER_GRADE_NA
 
@@ -44,13 +45,9 @@ class TierList(BaseModel):
     def from_api(cls, url: str):
         """Fetch a tier list from the 17Lands API."""
         try:
-            if not url.startswith(TIER_URL_17LANDS):
-                raise ValueError(f"URL must start with '{TIER_URL_17LANDS}'")
-            code = url.split("/")[-1]
+            code = parse_17lands_tier_id(url)
             api_url = f"https://www.17lands.com/data/tier_list/{code}"
-            response = requests.get(api_url, timeout=10)
-            response.raise_for_status()
-            data = response.json()
+            data = fetch_json(api_url, allowed_hosts=LANDS_API_HOSTS, timeout=10)
             meta = Meta(
                 collection_date=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 label=data.get("name", ""),
@@ -314,7 +311,11 @@ class TierWindow(ScaledWindow):
             self.window.update()
 
             # Validate URL
-            if not self._url_entry.get().startswith(TIER_URL_17LANDS) or self._url_entry.is_placeholder:
+            try:
+                if self._url_entry.is_placeholder:
+                    raise ValueError("placeholder")
+                parse_17lands_tier_id(self._url_entry.get())
+            except ValueError:
                 self._status_text.set("Invalid URL")
                 return
             # Validate label

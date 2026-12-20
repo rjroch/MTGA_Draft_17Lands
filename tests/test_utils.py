@@ -75,14 +75,16 @@ MOCKED_DATASET_JSON = {
 
 class TestCaptureScreenBase64str(unittest.TestCase):
 
-    @patch("PIL.ImageGrab.grab")
+    @patch("src.utils.capture_arena_window")
     @patch("time.time")
     @patch("os.path.join")
     @patch("builtins.open", new_callable=unittest.mock.mock_open)
-    def test_screenshot_persist(self, mock_open, mock_path_join, mock_time, mock_grab):
+    def test_screenshot_persist(
+        self, mock_open, mock_path_join, mock_time, mock_capture
+    ):
         # Arrange
         mock_image = MagicMock()
-        mock_grab.return_value = mock_image
+        mock_capture.return_value = mock_image
         mock_time.return_value = 1234567890
         mock_path_join.return_value = "/Screenshots/screenshot_1234567890.png"
 
@@ -92,7 +94,7 @@ class TestCaptureScreenBase64str(unittest.TestCase):
         base64str = capture_screen_base64str(True)
 
         # Assert
-        mock_grab.assert_called_once()
+        mock_capture.assert_called_once_with(None)
         mock_time.assert_called_once()
         mock_path_join.assert_called_once_with(
             SCREENSHOT_FOLDER, SCREENSHOT_PREFIX + "1234567890.png"
@@ -100,25 +102,38 @@ class TestCaptureScreenBase64str(unittest.TestCase):
         mock_image.save.assert_any_call(expected_filename, format="PNG")
         self.assertIsInstance(base64str, str)
 
-    @patch("PIL.ImageGrab.grab")
+    @patch("src.utils.capture_arena_window")
     @patch("time.time")
     @patch("os.path.join")
     @patch("builtins.open", new_callable=unittest.mock.mock_open)
     def test_screenshot_not_persist(
-        self, mock_open, mock_path_join, mock_time, mock_grab
+        self, mock_open, mock_path_join, mock_time, mock_capture
     ):
         # Arrange
         mock_image = MagicMock()
-        mock_grab.return_value = mock_image
+        mock_capture.return_value = mock_image
 
         # Act
         base64str = capture_screen_base64str(False)
 
         # Assert
-        mock_grab.assert_called_once()
+        mock_capture.assert_called_once_with(None)
         mock_time.assert_not_called()
         mock_path_join.assert_not_called()
         self.assertIsInstance(base64str, str)
+
+    @patch("src.utils.capture_arena_window", side_effect=RuntimeError("no window"))
+    def test_screenshot_returns_empty_when_arena_missing(self, mock_capture):
+        self.assertEqual(capture_screen_base64str(False), "")
+        mock_capture.assert_called_once()
+
+    @patch("src.utils.capture_arena_window")
+    def test_screenshot_not_sent_when_confirm_declined(self, mock_capture):
+        mock_image = MagicMock()
+        mock_capture.return_value = mock_image
+        result = capture_screen_base64str(True, confirm_send=lambda _image: False)
+        self.assertEqual(result, "")
+        mock_image.save.assert_not_called()
 
 
 if __name__ == "__main__":

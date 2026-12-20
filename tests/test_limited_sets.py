@@ -2,7 +2,6 @@ import pytest
 import os
 import json
 import datetime
-import urllib.request
 from unittest.mock import patch
 from src.limited_sets import (
     LimitedSets,
@@ -738,12 +737,12 @@ def check_for_sets(sets_data, check_data):
         assert check_data[key] == sets_data[key], f"SetInfo mismatch for set '{key}'"
 
 
-@patch("src.limited_sets.urllib.request.urlopen")
+@patch("src.limited_sets.fetch_json")
 def test_retrieve_limited_sets_success(mock_urlopen, limited_sets):
     # Mock the urlopen responses - 17Lands and then Scryfall
-    mock_urlopen.return_value.read.side_effect = [
-        MOCK_URL_RESPONSE_17LANDS_FILTERS,
-        MOCK_URL_RESPONSE_SCRYFALL_SETS,
+    mock_urlopen.side_effect = [
+        json.loads(MOCK_URL_RESPONSE_17LANDS_FILTERS),
+        json.loads(MOCK_URL_RESPONSE_SCRYFALL_SETS),
     ]
     if os.path.exists(SETS_FILE_LOCATION):
         os.remove(SETS_FILE_LOCATION)
@@ -758,10 +757,10 @@ def test_retrieve_limited_sets_success(mock_urlopen, limited_sets):
     check_for_sets(output_sets.data, CHECKED_SETS_COMBINED)
 
 
-@patch("src.limited_sets.urllib.request.urlopen")
+@patch("src.limited_sets.fetch_json")
 def test_retrieve_scryfall_sets_success(mock_urlopen, limited_sets):
     # Mock the urlopen responses - Scryfall
-    mock_urlopen.return_value.read.return_value = MOCK_URL_RESPONSE_SCRYFALL_SETS
+    mock_urlopen.return_value = json.loads(MOCK_URL_RESPONSE_SCRYFALL_SETS)
     output_sets = limited_sets.retrieve_scryfall_sets()
 
     assert type(output_sets) == SetDictionary
@@ -770,28 +769,33 @@ def test_retrieve_scryfall_sets_success(mock_urlopen, limited_sets):
     check_for_sets(output_sets.data, CHECKED_SETS_SCRYFALL)
 
 
-@patch("src.limited_sets.urllib.request.urlopen")
-def test_retrieve_scryfall_sets_headers(mock_urlopen, limited_sets):
-    # Mock the urlopen responses - Scryfall
-    mock_urlopen.return_value.read.return_value = MOCK_URL_RESPONSE_SCRYFALL_SETS
+@patch("src.limited_sets.fetch_json")
+def test_retrieve_scryfall_sets_uses_scryfall_api(mock_urlopen, limited_sets):
+    mock_urlopen.return_value = json.loads(MOCK_URL_RESPONSE_SCRYFALL_SETS)
 
     limited_sets.retrieve_scryfall_sets()
 
-    # Verify that the URL is called with a Request object containing headers
-    call_args, _ = mock_urlopen.call_args
-    request_obj = call_args[0]
-
-    assert isinstance(request_obj, urllib.request.Request)
-    assert "User-agent" in request_obj.headers
-    assert "MTGA_Draft_17Lands" in request_obj.headers["User-agent"]
-    assert "Accept" in request_obj.headers
-    assert request_obj.headers["Accept"] == "application/json"
+    url = mock_urlopen.call_args.args[0]
+    assert url == "https://api.scryfall.com/sets"
 
 
-@patch("src.limited_sets.urllib.request.urlopen")
+@patch("src.limited_sets.fetch_json")
+def test_retrieve_scryfall_sets_rejects_offsite_next_page(mock_urlopen, limited_sets):
+    first_page = json.loads(MOCK_URL_RESPONSE_SCRYFALL_SETS)
+    first_page["has_more"] = True
+    first_page["next_page"] = "https://evil.example/sets"
+    mock_urlopen.return_value = first_page
+
+    limited_sets.retrieve_scryfall_sets(retries=1, wait=0)
+
+    urls = [call.args[0] for call in mock_urlopen.call_args_list]
+    assert urls == ["https://api.scryfall.com/sets"]
+
+
+@patch("src.limited_sets.fetch_json")
 def test_retrieve_17lands_sets_success(mock_urlopen, limited_sets):
     # Mock the urlopen responses - 17Lands
-    mock_urlopen.return_value.read.return_value = MOCK_URL_RESPONSE_17LANDS_FILTERS
+    mock_urlopen.return_value = json.loads(MOCK_URL_RESPONSE_17LANDS_FILTERS)
     output_sets = limited_sets.retrieve_17lands_sets()
 
     assert type(output_sets) == SetDictionary
@@ -828,7 +832,12 @@ def test_read_sets_file_success(limited_sets):
     check_for_sets(output_sets.data, CHECKED_SETS_COMBINED)
 
 
-def test_write_sets_file_append_success(limited_sets):
+@patch("src.limited_sets.fetch_json")
+def test_write_sets_file_append_success(mock_urlopen, limited_sets):
+    mock_urlopen.side_effect = [
+        json.loads(MOCK_URL_RESPONSE_17LANDS_FILTERS),
+        json.loads(MOCK_URL_RESPONSE_SCRYFALL_SETS),
+    ]
     if os.path.exists(SETS_FILE_LOCATION):
         os.remove(SETS_FILE_LOCATION)
         assert os.path.exists(SETS_FILE_LOCATION) == False
@@ -889,7 +898,7 @@ def test_read_sets_file_fail_invalid_fields(limited_sets):
     assert output_sets == expected_result
 
 
-@patch("src.limited_sets.urllib.request.urlopen")
+@patch("src.limited_sets.fetch_json")
 def test_overwrite_old_sets(mock_urlopen, limited_sets):
     """
     Verify the old sets file is overwritten
@@ -900,9 +909,9 @@ def test_overwrite_old_sets(mock_urlopen, limited_sets):
     assert limited_sets.write_sets_file(test_data)
 
     # Mock the urlopen responses - 17Lands and then Scryfall
-    mock_urlopen.return_value.read.side_effect = [
-        MOCK_URL_RESPONSE_17LANDS_FILTERS,
-        MOCK_URL_RESPONSE_SCRYFALL_SETS,
+    mock_urlopen.side_effect = [
+        json.loads(MOCK_URL_RESPONSE_17LANDS_FILTERS),
+        json.loads(MOCK_URL_RESPONSE_SCRYFALL_SETS),
     ]
 
     # Read the file back - this will make calls to the mocked urlopen method
@@ -919,7 +928,7 @@ def test_overwrite_old_sets(mock_urlopen, limited_sets):
     assert output_sets.special_events[1].label == "OpenDay2"
 
 
-@patch("src.limited_sets.urllib.request.urlopen")
+@patch("src.limited_sets.fetch_json")
 def test_substitute_string_latest(mock_urlopen, limited_sets):
     """
     Verify that string '{LATEST}' gets replaced with the latest 17Lands set code
@@ -931,9 +940,9 @@ def test_substitute_string_latest(mock_urlopen, limited_sets):
 
     # Mock the urlopen responses - 17Lands and then Scryfall
     test_response = b'{"expansions":["MKM","OTJ"],"start_dates":{"MKM":"2024-02-06T00:00:00Z", "OTJ":"2024-04-16T15:00:00Z"},"formats_by_expansion":{"MKM":["PremierDraft"],"OTJ":["PremierDraft"]}}'
-    mock_urlopen.return_value.read.side_effect = [
-        test_response,
-        MOCK_URL_RESPONSE_SCRYFALL_SETS,
+    mock_urlopen.side_effect = [
+        json.loads(test_response),
+        json.loads(MOCK_URL_RESPONSE_SCRYFALL_SETS),
     ]
 
     # Read the file back - this will make calls to the mocked urlopen method
@@ -948,9 +957,9 @@ def test_substitute_string_latest(mock_urlopen, limited_sets):
     # Mock the urlopen responses - 17Lands and then Scryfall
     # Switch the set codes
     test_response = b'{"expansions":["OTJ","MKM"],"start_dates":{"MKM":"2024-02-06T00:00:00Z", "OTJ":"2024-04-16T15:00:00Z"},"formats_by_expansion":{"MKM":["PremierDraft"],"OTJ":["PremierDraft"]}}'
-    mock_urlopen.return_value.read.side_effect = [
-        test_response,
-        MOCK_URL_RESPONSE_SCRYFALL_SETS,
+    mock_urlopen.side_effect = [
+        json.loads(test_response),
+        json.loads(MOCK_URL_RESPONSE_SCRYFALL_SETS),
     ]
 
     # Read the file back - this will make calls to the mocked urlopen method
@@ -963,7 +972,7 @@ def test_substitute_string_latest(mock_urlopen, limited_sets):
     assert output_sets.special_events[1].set_code == "OTJ"
 
 
-@patch("src.limited_sets.urllib.request.urlopen")
+@patch("src.limited_sets.fetch_json")
 def test_substitute_string_date_shift(mock_urlopen, limited_sets):
     """
     Verify that string '{DATESHIFT}' gets replaced with a date that is 30 days from the mocked date
@@ -974,9 +983,9 @@ def test_substitute_string_date_shift(mock_urlopen, limited_sets):
     assert limited_sets.write_sets_file(test_data)
 
     # Mock the urlopen responses - 17Lands and then Scryfall
-    mock_urlopen.return_value.read.side_effect = [
-        MOCK_URL_RESPONSE_17LANDS_FILTERS,
-        MOCK_URL_RESPONSE_SCRYFALL_SETS,
+    mock_urlopen.side_effect = [
+        json.loads(MOCK_URL_RESPONSE_17LANDS_FILTERS),
+        json.loads(MOCK_URL_RESPONSE_SCRYFALL_SETS),
     ]
     mocked_today = datetime.date(2024, 5, 15)
     mocked_min = datetime.date.min

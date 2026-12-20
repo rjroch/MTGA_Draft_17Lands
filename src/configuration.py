@@ -3,8 +3,8 @@
 import json
 import os
 import sys
-from pydantic import BaseModel, field_validator, Field
-from typing import Tuple
+from pydantic import BaseModel, field_validator, Field, model_validator
+from typing import Optional, Tuple
 from src import constants
 from src.logger import create_logger
 
@@ -69,6 +69,7 @@ class Settings(BaseModel):
     color_bonus_enabled: bool = False
     draft_log_enabled: bool = True
     p1p1_ocr_enabled: bool = True
+    p1p1_ocr_confirm_enabled: Optional[bool] = None
     save_screenshot_enabled: bool = False
     color_identity_enabled: bool = False
     current_draft_enabled: bool = True
@@ -120,6 +121,12 @@ class Settings(BaseModel):
         if value not in allowed_values:
             return cls.model_fields[info.field_name].default
         return value
+
+    @model_validator(mode="after")
+    def default_p1p1_confirm(self):
+        if self.p1p1_ocr_confirm_enabled is None:
+            self.p1p1_ocr_confirm_enabled = bool(self.p1p1_ocr_enabled)
+        return self
 
 
 class CardLogic(BaseModel):

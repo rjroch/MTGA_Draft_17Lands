@@ -1,13 +1,19 @@
 import datetime
 import json
 import re
-import ssl
 import time
 import os
-import urllib.request
 from typing import Dict, List, Tuple
 from pydantic import BaseModel, Field
 from src import constants
+from src.card_http import (
+    LANDS_API_HOSTS,
+    LANDS_FILTERS_URL,
+    SCRYFALL_API_HOSTS,
+    SCRYFALL_SETS_URL,
+    fetch_json,
+    is_allowed_scryfall_sets_url,
+)
 from src.logger import create_logger
 
 logger = create_logger()
@@ -86,8 +92,6 @@ class LimitedSets:
         self.limited_sets = SetDictionary()
         self.sets_scryfall = SetDictionary()
         self.sets_17lands = SetDictionary()
-        self.context: ssl.SSLContext = ssl.SSLContext(protocol=ssl.PROTOCOL_TLS_CLIENT)
-        self.context.load_default_certs()
         self.latest_set = ""
 
     def retrieve_limited_sets(self) -> SetDictionary:
@@ -120,27 +124,23 @@ class LimitedSets:
     def retrieve_scryfall_sets(self, retries: int = 3, wait: int = 5) -> SetDictionary:
         '''Retrieve a list of Magic sets using the Scryfall API'''
         self.sets_scryfall = SetDictionary()
-        headers = {
-            'User-Agent': f'MTGA_Draft_17Lands/{constants.APPLICATION_VERSION}',
-            'Accept': 'application/json'
-        }
 
         while retries:
             try:
-                url = "https://api.scryfall.com/sets"
-                req = urllib.request.Request(url, headers=headers)
-                url_data = urllib.request.urlopen(
-                    req, context=self.context).read()
-                set_json_data = json.loads(url_data)
+                url = SCRYFALL_SETS_URL
+                set_json_data = fetch_json(url, allowed_hosts=SCRYFALL_API_HOSTS)
 
                 self.__process_scryfall_sets(set_json_data["data"])
 
-                while set_json_data["has_more"]:
-                    url = set_json_data["next_page"]
-                    req = urllib.request.Request(url, headers=headers)
-                    url_data = urllib.request.urlopen(
-                        req, context=self.context).read()
-                    set_json_data = json.loads(url_data)
+                while set_json_data.get("has_more"):
+                    next_page = set_json_data.get("next_page")
+                    if not is_allowed_scryfall_sets_url(next_page or ""):
+                        raise ValueError(
+                            f"Refusing Scryfall pagination URL: {next_page}"
+                        )
+                    set_json_data = fetch_json(
+                        next_page, allowed_hosts=SCRYFALL_API_HOSTS
+                    )
                     self.__process_scryfall_sets(set_json_data["data"])
 
                 break
@@ -160,9 +160,9 @@ class LimitedSets:
         self.sets_17lands = SetDictionary()
         while retries:
             try:
-                url = "https://www.17lands.com/data/filters"
-                url_data = urllib.request.urlopen(url, context=self.context).read()
-                set_json_data = json.loads(url_data)
+                set_json_data = fetch_json(
+                    LANDS_FILTERS_URL, allowed_hosts=LANDS_API_HOSTS
+                )
 
                 self.__process_17lands_sets(set_json_data)
                 break

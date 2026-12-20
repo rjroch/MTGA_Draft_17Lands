@@ -1744,7 +1744,7 @@ def test_otj_premier_p1p1_ocr_overwrite(mock_screenshot, mock_ocr, function_scan
     # Mock the card names returned by the OCR get_pack method
     expected_names = ["Seraphic Steed", "Spinewoods Armadillo", "Sterling Keykeeper"]
     mock_ocr.return_value = expected_names
-    mock_screenshot.return_value = 0
+    mock_screenshot.return_value = "arena-window"
 
     function_scanner.draft_data_search(True, False)
 
@@ -1798,7 +1798,7 @@ def test_otj_premier_p1p1_ocr_multiclick(mock_screenshot, mock_ocr, function_sca
     # Mock the card names returned by the OCR get_pack method
     expected_names = ["Seraphic Steed", "Spinewoods Armadillo", "Sterling Keykeeper"]
     mock_ocr.return_value = expected_names
-    mock_screenshot.return_value = 0
+    mock_screenshot.return_value = "arena-window"
 
     function_scanner.draft_data_search(True, False)
 

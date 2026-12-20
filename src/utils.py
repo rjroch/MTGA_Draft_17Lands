@@ -6,8 +6,9 @@ import platform
 import subprocess
 from enum import Enum
 from io import BytesIO
-from PIL import ImageGrab
 from typing import List
+from src.arena_capture import capture_arena_window
+from src.logger import create_logger
 from src.constants import (
     LIMITED_TYPES_DICT,
     LIMITED_GROUPS_LIST,
@@ -27,6 +28,8 @@ from src.constants import (
     SCREENSHOT_FOLDER,
     SCREENSHOT_PREFIX,
 )
+
+logger = create_logger()
 
 
 class Result(Enum):
@@ -134,9 +137,16 @@ def check_file_integrity(filename):
     return result, json_data
 
 
-def capture_screen_base64str(persist):
-    """takes a screenshot and returns it as a base64 encoded string"""
-    screenshot = ImageGrab.grab()
+def capture_screen_base64str(persist, overlay_window=None, confirm_send=None):
+    """Capture the MTG Arena window as a base64 PNG. Does not grab the desktop."""
+    try:
+        screenshot = capture_arena_window(overlay_window)
+    except Exception as error:
+        logger.error(error)
+        return ""
+    if confirm_send is not None and not confirm_send(screenshot):
+        logger.info("P1P1 OCR cancelled: screenshot was not sent")
+        return ""
     buffered = BytesIO()
     screenshot.save(buffered, format="PNG")
     if persist:

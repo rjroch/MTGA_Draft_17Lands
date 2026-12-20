@@ -11,6 +11,7 @@ from src.configuration import (
     write_configuration,
     reset_configuration,
     Configuration,
+    Settings,
     get_config_path,
 )
 
@@ -139,3 +140,17 @@ def test_get_config_path():
         # On Linux logic: expanduser("~/.config") -> "/User/Home/.config"
         expected = os.path.join("/User/Home/.config", "MTGA_Draft_Tool", "config.json")
         assert get_config_path() == expected
+
+
+def test_p1p1_confirm_defaults_on_when_ocr_on():
+    assert Settings().p1p1_ocr_confirm_enabled is True
+    assert Settings(p1p1_ocr_enabled=True).p1p1_ocr_confirm_enabled is True
+
+
+def test_p1p1_confirm_defaults_off_when_ocr_off():
+    assert Settings(p1p1_ocr_enabled=False).p1p1_ocr_confirm_enabled is False
+
+
+def test_p1p1_confirm_respects_explicit_value():
+    settings = Settings(p1p1_ocr_enabled=True, p1p1_ocr_confirm_enabled=False)
+    assert settings.p1p1_ocr_confirm_enabled is False

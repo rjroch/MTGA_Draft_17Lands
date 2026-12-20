@@ -68,6 +68,28 @@ def test_process_card_ratings(seventeenlands):
     assert island_ratings[constants.DATA_FIELD_IWD] == -5.0  # Check negative percentage
 
 
+def test_process_card_ratings_drops_non_allowlisted_images(seventeenlands):
+    card_data = {}
+    seventeenlands.process_card_ratings(
+        "All Decks",
+        [
+            {
+                "name": "Trap",
+                "url": "http://127.0.0.1/evil.jpg",
+                "ever_drawn_win_rate": 0.5,
+            },
+            {
+                "name": "Trap",
+                "url": "https://evil.example/static/images/cards/x.jpg",
+                "ever_drawn_win_rate": 0.5,
+            },
+        ],
+        card_data,
+    )
+
+    assert card_data["Trap"][constants.DATA_SECTION_IMAGES] == []
+
+
 def test_build_card_ratings_url(seventeenlands):
     """
     Tests the URL construction for fetching card ratings.
@@ -109,14 +131,13 @@ def test_build_card_ratings_url_includes_color_and_user_group(seventeenlands):
     )
 
 
-@patch("src.seventeenlands.requests.get")
+@patch("src.seventeenlands.fetch_json")
 def test_download_card_ratings(mock_get, seventeenlands):
     """
     Tests the download_card_ratings function to ensure it fetches and processes data correctly.
     """
     # Arrange
-    mock_response = MagicMock()
-    mock_response.json.return_value = {
+    mock_get.return_value = {
         "copyright": "(c) 2026 17Lands LLC",
         "data": [
             {
@@ -129,7 +150,6 @@ def test_download_card_ratings(mock_get, seventeenlands):
             }
         ],
     }
-    mock_get.return_value = mock_response
 
     set_code = "TLA"
     draft = "PremierDraft"
@@ -181,14 +201,13 @@ def test_process_card_ratings_accepts_wrapped_payload(seventeenlands):
     assert ratings[constants.DATA_FIELD_ALSA] == 3.97
 
 
-@patch("src.seventeenlands.requests.get")
+@patch("src.seventeenlands.fetch_json")
 def test_download_color_ratings(mock_get, seventeenlands):
     """
     Tests the download_color_ratings function to ensure it fetches and processes color ratings correctly.
     """
     # Arrange
-    mock_response = MagicMock()
-    mock_response.json.return_value = [
+    mock_get.return_value = [
         {
             "short_name": "W",
             "is_summary": False,
@@ -201,7 +220,6 @@ def test_download_color_ratings(mock_get, seventeenlands):
             "games": 10000,
         },
     ]
-    mock_get.return_value = mock_response
 
     set_code = "TLA"
     draft = "PremierDraft"
@@ -231,9 +249,8 @@ def test_seventeenlands_color_ratings_normalization():
         {"color_name": "All Decks", "is_summary": True, "games": 10000},
     ]
 
-    with patch("src.seventeenlands.requests.get") as mock_get:
-        mock_get.return_value.json.return_value = mock_api_response
-        mock_get.return_value.raise_for_status = MagicMock()
+    with patch("src.seventeenlands.fetch_json") as mock_get:
+        mock_get.return_value = mock_api_response
 
         sl = Seventeenlands()
         # We pass a filter that includes the *Normalized* key "WG"

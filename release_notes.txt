@@ -1,3 +1,9 @@
+===================== RELEASE NOTES 3.40 =====================
+* Live 17Lands card data now comes from /api/card_data with time_period=ALL_TIME instead of the frozen /card_ratings/data snapshot
+* WSL: map Windows Arena paths through /mnt/<drive>, search ~/MTGA_Data, and refresh the local card database when Player.log is selected
+* Update checker, About link, and docs now point at github.com/rjroch/MTGA_Draft_17Lands instead of Unrealities 4.x
+* Standalone 3.x line based on 3.38 (does not include the 4.x UI)
+
 ===================== RELEASE NOTES 3.38 =====================
 * ebertin42: Fixed Scryfall API 400 Bad Request error by adding User-Agent headers to set retrieval requests
 

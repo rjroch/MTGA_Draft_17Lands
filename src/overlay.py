@@ -13,7 +13,6 @@ from tkinter.ttk import (
     Entry,
 )
 from tkinter import filedialog, messagebox, font
-import requests
 import sys
 import io
 import math
@@ -32,6 +31,7 @@ from src.log_scanner import ArenaScanner, Source
 from src.file_extractor import search_arena_log_locations, retrieve_arena_directory
 from src.utils import open_file
 from src import constants
+from src.card_http import MAX_IMAGE_PIXELS, fetch_image_bytes
 from src.logger import create_logger
 from src.scaled_window import ScaledWindow, identify_safe_coordinates
 from src.tier_list import TierWindow, TierList
@@ -432,6 +432,7 @@ class Overlay(ScaledWindow):
         self.color_bonus_checkbox_value = tkinter.IntVar(self.root)
         self.draft_log_checkbox_value = tkinter.IntVar(self.root)
         self.p1p1_ocr_checkbox_value = tkinter.IntVar(self.root)
+        self.p1p1_ocr_confirm_checkbox_value = tkinter.IntVar(self.root)
         self.save_screenshot_checkbox_value = tkinter.IntVar(self.root)
         self.taken_alsa_checkbox_value = tkinter.IntVar(self.root)
         self.taken_ata_checkbox_value = tkinter.IntVar(self.root)
@@ -1791,11 +1792,22 @@ class Overlay(ScaledWindow):
             source == Source.REFRESH and self.configuration.settings.p1p1_ocr_enabled
         )
         if self.draft.draft_data_search(
-            use_ocr, self.configuration.settings.save_screenshot_enabled
+            use_ocr,
+            self.configuration.settings.save_screenshot_enabled,
+            overlay_window=self.root,
+            confirm_send=self._confirm_p1p1_screenshot,
         ):
             update = True
 
         return update
+
+    def _confirm_p1p1_screenshot(self, image):
+        """Ask before sending a P1P1 screenshot when the confirm setting is on."""
+        if not self.configuration.settings.p1p1_ocr_confirm_enabled:
+            return True
+        from src.p1p1_preview import ask_p1p1_screenshot_confirmation
+
+        return ask_p1p1_screenshot_confirmation(self.root, image)
 
     def __update_settings_storage(self):
         """Function that transfers settings data from the overlay widgets to a data class"""
@@ -1876,6 +1888,9 @@ class Overlay(ScaledWindow):
             )
             self.configuration.settings.p1p1_ocr_enabled = bool(
                 self.p1p1_ocr_checkbox_value.get()
+            )
+            self.configuration.settings.p1p1_ocr_confirm_enabled = bool(
+                self.p1p1_ocr_confirm_checkbox_value.get()
             )
             self.configuration.settings.save_screenshot_enabled = bool(
                 self.save_screenshot_checkbox_value.get()
@@ -2016,6 +2031,9 @@ class Overlay(ScaledWindow):
             )
             self.p1p1_ocr_checkbox_value.set(
                 self.configuration.settings.p1p1_ocr_enabled
+            )
+            self.p1p1_ocr_confirm_checkbox_value.set(
+                bool(self.configuration.settings.p1p1_ocr_confirm_enabled)
             )
             self.save_screenshot_checkbox_value.set(
                 self.configuration.settings.save_screenshot_enabled
@@ -2929,6 +2947,19 @@ class Overlay(ScaledWindow):
                 popup, variable=self.p1p1_ocr_checkbox_value, onvalue=1, offvalue=0
             )
 
+            p1p1_ocr_confirm_label = Label(
+                popup,
+                text="Confirm P1P1 Screenshot:",
+                style="MainSectionsBold.TLabel",
+                anchor="e",
+            )
+            p1p1_ocr_confirm_checkbox = Checkbutton(
+                popup,
+                variable=self.p1p1_ocr_confirm_checkbox_value,
+                onvalue=1,
+                offvalue=0,
+            )
+
             save_screenshot_label = Label(
                 popup,
                 text="Enable Save Screenshot:",
@@ -3474,6 +3505,24 @@ class Overlay(ScaledWindow):
             )
             row_count += 1
 
+            p1p1_ocr_confirm_label.grid(
+                row=row_count,
+                column=0,
+                columnspan=1,
+                sticky="nsew",
+                padx=row_padding_x,
+                pady=row_padding_y,
+            )
+            p1p1_ocr_confirm_checkbox.grid(
+                row=row_count,
+                column=1,
+                columnspan=1,
+                sticky="nsew",
+                padx=row_padding_x,
+                pady=row_padding_y,
+            )
+            row_count += 1
+
             save_screenshot_label.grid(
                 row=row_count,
                 column=0,
@@ -3860,6 +3909,12 @@ class Overlay(ScaledWindow):
                     ),
                 ),
                 (
+                    self.p1p1_ocr_confirm_checkbox_value,
+                    lambda: self.p1p1_ocr_confirm_checkbox_value.trace(
+                        "w", self.__update_settings_callback
+                    ),
+                ),
+                (
                     self.save_screenshot_checkbox_value,
                     lambda: self.save_screenshot_checkbox_value.trace(
                         "w", self.__update_settings_callback
@@ -4153,14 +4208,17 @@ class CreateCardToolTip(ScaledWindow):
                 width = self._scale_value(280)
                 size = width, image_size_y
                 self.images = []
-                request_header = {"User-Agent": "Mozilla/5.0"}
                 for count, picture_url in enumerate(self.image):
                     try:
                         if picture_url:
-                            response = requests.get(
-                                picture_url, headers=request_header, timeout=5
-                            )
-                            im = Image.open(io.BytesIO(response.content))
+                            previous_max_pixels = Image.MAX_IMAGE_PIXELS
+                            Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+                            try:
+                                image_bytes = fetch_image_bytes(picture_url, timeout=5)
+                                im = Image.open(io.BytesIO(image_bytes))
+                                im.load()
+                            finally:
+                                Image.MAX_IMAGE_PIXELS = previous_max_pixels
                             im.thumbnail(size, Image.Resampling.LANCZOS)
                             image = ImageTk.PhotoImage(im)
                             image_label = Label(tt_frame, image=image)

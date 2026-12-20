@@ -1,9 +1,13 @@
 from typing import List, Dict, Any
-import requests
+from urllib.parse import urlencode
 import re
+from src.card_http import (
+    LANDS_API_HOSTS,
+    fetch_json,
+    is_allowed_card_image_url,
+)
 from src.logger import create_logger
 from src.constants import (
-    APPLICATION_VERSION,
     WIN_RATE_OPTIONS,
     DATA_FIELD_17LANDS_DICT,
     DATA_SECTION_IMAGES,
@@ -24,11 +28,6 @@ IMAGE_17LANDS_SITE_PREFIX = "/static/images/"
 COLOR_FILTER = [c for c in DECK_COLORS if c not in [FILTER_OPTION_ALL_DECKS, "Auto"]]
 REQUEST_TIMEOUT = 30
 ALL_TIME_PERIOD = "ALL_TIME"
-REQUEST_HEADERS = {
-    "User-Agent": f"MTGA_Draft_17Lands/{APPLICATION_VERSION}",
-    "Accept": "application/json",
-}
-
 logger = create_logger()
 
 
@@ -44,19 +43,17 @@ class Seventeenlands:
         # FileExtractor still records them in the dataset metadata.
         _ = (start_date, end_date)
 
-        user_group_param = (
-            ""
-            if user_group == LIMITED_USER_GROUP_ALL
-            else f"&user_group={user_group.lower()}"
-        )
+        params = {
+            "expansion": set_code,
+            "event_type": draft,
+            "time_period": ALL_TIME_PERIOD,
+        }
+        if user_group != LIMITED_USER_GROUP_ALL:
+            params["user_group"] = user_group.lower()
         std_color = normalize_color_string(color)
-        url = (
-            f"{CARD_DATA_ENDPOINT}?expansion={set_code}"
-            f"&event_type={draft}&time_period={ALL_TIME_PERIOD}{user_group_param}"
-        )
         if std_color != FILTER_OPTION_ALL_DECKS:
-            url += f"&colors={std_color}"
-        return url
+            params["colors"] = std_color
+        return f"{CARD_DATA_ENDPOINT}?{urlencode(params)}"
 
     def download_card_ratings(
         self, set_code, colors, draft, start_date, end_date, user_group, card_data
@@ -66,12 +63,9 @@ class Seventeenlands:
         url = self.build_card_ratings_url(
             set_code, draft, start_date, end_date, user_group, colors
         )
-        response = requests.get(
-            url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS
-        )
-        response.raise_for_status()
+        payload = fetch_json(url, allowed_hosts=LANDS_API_HOSTS, timeout=REQUEST_TIMEOUT)
         self.process_card_ratings(
-            normalize_color_string(colors), response.json(), card_data
+            normalize_color_string(colors), payload, card_data
         )
 
     def download_color_ratings(
@@ -87,12 +81,9 @@ class Seventeenlands:
         url = self._build_color_ratings_url(
             set_code, draft, start_date, end_date, user_group
         )
-        response = requests.get(
-            url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS
-        )
-        response.raise_for_status()
+        payload = fetch_json(url, allowed_hosts=LANDS_API_HOSTS, timeout=REQUEST_TIMEOUT)
         return self._process_color_ratings(
-            response.json(), color_filter or COLOR_FILTER, threshold
+            payload, color_filter or COLOR_FILTER, threshold
         )
 
     def process_card_ratings(self, color, cards, card_data):
@@ -112,6 +103,9 @@ class Seventeenlands:
                             if card[data_field].startswith(IMAGE_17LANDS_SITE_PREFIX)
                             else card[data_field]
                         )
+                        if not is_allowed_card_image_url(img):
+                            logger.warning("Skipping non-allowlisted card image URL")
+                            continue
                         if img not in card_data[name][DATA_SECTION_IMAGES]:
                             card_data[name][DATA_SECTION_IMAGES].append(img)
                 color_data = {color: {}}
@@ -137,12 +131,16 @@ class Seventeenlands:
     def _build_color_ratings_url(
         self, set_code, draft, start_date, end_date, user_group
     ):
-        user_group_param = (
-            ""
-            if user_group == LIMITED_USER_GROUP_ALL
-            else f"&user_group={user_group.lower()}"
-        )
-        return f"https://www.17lands.com/color_ratings/data?expansion={set_code}&event_type={draft}&start_date={start_date}&end_date={end_date}{user_group_param}&combine_splash=true"
+        params = {
+            "expansion": set_code,
+            "event_type": draft,
+            "start_date": start_date,
+            "end_date": end_date,
+            "combine_splash": "true",
+        }
+        if user_group != LIMITED_USER_GROUP_ALL:
+            params["user_group"] = user_group.lower()
+        return f"https://www.17lands.com/color_ratings/data?{urlencode(params)}"
 
     def _process_color_ratings(
         self, colors_json: List[Dict], color_filter: list, threshold: int

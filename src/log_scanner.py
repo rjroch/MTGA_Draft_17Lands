@@ -289,7 +289,9 @@ class ArenaScanner:
 
         return event_match, event_type, event_label, event_set, number_of_players
 
-    def draft_data_search(self, use_ocr, save_screenshot):
+    def draft_data_search(
+        self, use_ocr, save_screenshot, overlay_window=None, confirm_send=None
+    ):
         """Collect draft data from the Player.log file based on the current active format"""
         update = False
         previous_pick = self.current_pick
@@ -302,7 +304,7 @@ class ArenaScanner:
         ):
             # Use OCR to retrieve P1P1
             if use_ocr:
-                self.__get_ocr_pack(save_screenshot)
+                self.__get_ocr_pack(save_screenshot, overlay_window, confirm_send)
             # Backup - collect the P1P1 cards from the log
             self.__draft_pack_search_premier_p1p1()
             self.__draft_pack_search_premier_v1()
@@ -310,7 +312,7 @@ class ArenaScanner:
         elif self.draft_type == constants.LIMITED_TYPE_DRAFT_PREMIER_V2:
             # Use OCR to retrieve P1P1
             if use_ocr:
-                self.__get_ocr_pack(save_screenshot)
+                self.__get_ocr_pack(save_screenshot, overlay_window, confirm_send)
             self.__draft_pack_search_premier_p1p1()
             self.__draft_pack_search_premier_v2()
             self.__draft_picked_search_premier_v2()
@@ -326,7 +328,7 @@ class ArenaScanner:
         ):
             # Use OCR to retrieve P1P1
             if use_ocr:
-                self.__get_ocr_pack(save_screenshot)
+                self.__get_ocr_pack(save_screenshot, overlay_window, confirm_send)
             self.__draft_pack_search_traditional_p1p1()
             self.__draft_pack_search_traditional()
             self.__draft_picked_search_traditional()
@@ -344,7 +346,7 @@ class ArenaScanner:
 
         return update
 
-    def __get_ocr_pack(self, persist):
+    def __get_ocr_pack(self, persist, overlay_window=None, confirm_send=None):
         try:
             # Exit if the draft is past P1P1
             if self.current_pack != 0 or self.current_pick != 0:
@@ -356,7 +358,12 @@ class ArenaScanner:
             if not card_names:
                 return
 
-            screenshot = capture_screen_base64str(persist)
+            screenshot = capture_screen_base64str(
+                persist, overlay_window=overlay_window, confirm_send=confirm_send
+            )
+            if not screenshot:
+                logger.error("P1P1 OCR skipped: Arena window was not captured or send was cancelled")
+                return
             received_names = OCR().get_pack(card_names, screenshot)
 
             # Convert the card names to Arena IDs so that the existing pack parsing logic can be used
