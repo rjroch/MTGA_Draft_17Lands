@@ -62,6 +62,69 @@ def decode_mana_cost(encoded_cost):
 
     return decoded_cost, cmc
 
+def translate_windows_path(path):
+    '''Convert a Windows path (C:/... or C:\\...) to a local path.
+
+    On WSL this maps to /mnt/<drive>/... so a Windows Arena install can be
+    read from Linux. Paths that are already POSIX are returned unchanged.
+    '''
+    if not path:
+        return ""
+    normalized = str(path).replace("\\", "/")
+    drive_match = re.match(r"^([A-Za-z]):/(.*)$", normalized)
+    if not drive_match:
+        return path
+    drive = drive_match.group(1).lower()
+    rest = drive_match.group(2)
+    if sys.platform == constants.PLATFORM_ID_LINUX:
+        return f"/mnt/{drive}/{rest}"
+    return normalized
+
+
+def linux_arena_data_directories():
+    '''Arena MTGA_Data folders that may exist on Linux, including WSL mounts.'''
+    candidates = []
+    if constants.LOCAL_DATA_FOLDER_PATH_LINUX:
+        candidates.append(constants.LOCAL_DATA_FOLDER_PATH_LINUX)
+    candidates.append(os.path.join(os.path.expanduser("~"), "MTGA_Data"))
+    for drive in "cdefgh":
+        root = f"/mnt/{drive}"
+        if not os.path.isdir(root):
+            continue
+        candidates.extend(
+            [
+                os.path.join(
+                    root,
+                    "Program Files",
+                    "Wizards of the Coast",
+                    "MTGA",
+                    "MTGA_Data",
+                ),
+                os.path.join(
+                    root,
+                    "Program Files (x86)",
+                    "Wizards of the Coast",
+                    "MTGA",
+                    "MTGA_Data",
+                ),
+                os.path.join(
+                    root,
+                    "Program Files",
+                    "Steam",
+                    "steamapps",
+                    "common",
+                    "MTGA",
+                    "MTGA_Data",
+                ),
+            ]
+        )
+    found = []
+    for directory in candidates:
+        if directory and directory not in found and os.path.exists(directory):
+            found.append(directory)
+    return found
+
+
 def search_arena_log_locations(input_location=None):
     '''Searches local directories for the location of the Arena Player.log file'''
     log_location = ""
@@ -74,6 +137,11 @@ def search_arena_log_locations(input_location=None):
         if sys.platform == constants.PLATFORM_ID_LINUX:
             paths.extend([os.path.join(os.path.expanduser(
                 '~'), constants.LOG_LOCATION_LINUX)])
+            for drive in "cdefgh":
+                root = f"/mnt/{drive}"
+                if os.path.isdir(root):
+                    paths.append(os.path.join(
+                        root, constants.LOG_LOCATION_WINDOWS))
         elif sys.platform == constants.PLATFORM_ID_OSX:
             paths.extend([os.path.join(os.path.expanduser(
                 '~'), constants.LOG_LOCATION_OSX)])
@@ -99,19 +167,16 @@ def retrieve_arena_directory(log_location):
     '''Searches the Player.log file for the Arena install location'''
     arena_directory = ""
     try:
+        if not log_location:
+            return arena_directory
         # Retrieve the arena directory
         with open(log_location, 'r', encoding="utf-8", errors="replace") as log_file:
             line = log_file.readline()
-            if sys.platform == constants.PLATFORM_ID_WINDOWS:
-                # Windows: original regex
-                location = re.findall(r"'(.*?)/Managed'", line, re.DOTALL)
-            else:
-                # Other platforms: exclude 'X:/...'
-                location = re.findall(r"'.*?([/][^']+)/Managed'", line)
-            if location:
-                path = location[0]
-                if os.path.exists(path):
-                    arena_directory = path
+            location = re.findall(r"'(.*?)/Managed'", line, re.DOTALL)
+            for raw_path in location:
+                for candidate in (raw_path, translate_windows_path(raw_path)):
+                    if candidate and os.path.exists(candidate):
+                        return candidate
 
     except Exception as error:
         logger.error(error)
@@ -194,7 +259,7 @@ class FileExtractor(UIProgress):
         self.start_date = ""
         self.end_date = ""
         self.user_group = ""
-        self.directory = directory
+        self.directory = os.path.expanduser(directory) if directory else ""
         self.card_ratings = {}
         self.combined_data = {
             "meta": {"collection_date": str(datetime.datetime.now())}}
@@ -337,11 +402,18 @@ class FileExtractor(UIProgress):
             else:
                 paths = [os.path.join(self.directory, constants.LOCAL_DOWNLOADS_DATA)]
         elif sys.platform == constants.PLATFORM_ID_LINUX:
-            if constants.LOCAL_DATA_FOLDER_PATH_LINUX:
-                directory = constants.LOCAL_DATA_FOLDER_PATH_LINUX if not self.directory else self.directory
-                paths = [os.path.join(directory, constants.LOCAL_DOWNLOADS_DATA)]
-            else:
-                paths = [] # program was giving errors on WSL without this
+            # On Linux (including WSL), prefer an explicit directory if provided,
+            # then WSL-mounted Windows installs and ~/MTGA_Data.
+            paths = []
+            if self.directory:
+                directory = translate_windows_path(self.directory)
+                paths.append(os.path.join(
+                    directory, constants.LOCAL_DOWNLOADS_DATA))
+            for directory in linux_arena_data_directories():
+                raw_path = os.path.join(
+                    directory, constants.LOCAL_DOWNLOADS_DATA)
+                if raw_path not in paths:
+                    paths.append(raw_path)
         else:
             if not self.directory:
                 # Standard MTGA installation paths
@@ -675,8 +747,6 @@ class FileExtractor(UIProgress):
                 result = False
                 while retry:
                     try:
-                        #safe_set_code = quote(set_code, safe='')
-                        #url = f"https://www.17lands.com/card_ratings/data?expansion={safe_set_code}&format={self.draft}&start_date={self.start_date}&end_date={self.end_date}{user_group}"
                         self._update_status(f"Collecting {color} 17Lands Data")
                         seventeenlands.download_card_ratings(set_code, color, self.draft, self.start_date, self.end_date, self.user_group, self.card_ratings)
                         result = True

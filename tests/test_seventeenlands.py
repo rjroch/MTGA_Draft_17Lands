@@ -87,10 +87,26 @@ def test_build_card_ratings_url(seventeenlands):
 
     # Assert
     expected_url = (
-        "https://www.17lands.com/card_ratings/data?expansion=TLA"
-        "&format=PremierDraft&start_date=2023-01-01&end_date=2025-11-28"
+        "https://www.17lands.com/api/card_data?expansion=TLA"
+        "&event_type=PremierDraft&time_period=ALL_TIME"
     )
     assert url == expected_url
+
+
+def test_build_card_ratings_url_includes_color_and_user_group(seventeenlands):
+    url = seventeenlands.build_card_ratings_url(
+        "TRK",
+        "PremierDraft",
+        "2026-11-10",
+        "2026-12-20",
+        constants.LIMITED_USER_GROUP_TOP,
+        "WU",
+    )
+
+    assert url == (
+        "https://www.17lands.com/api/card_data?expansion=TRK"
+        "&event_type=PremierDraft&time_period=ALL_TIME&user_group=top&colors=WU"
+    )
 
 
 @patch("src.seventeenlands.requests.get")
@@ -100,16 +116,19 @@ def test_download_card_ratings(mock_get, seventeenlands):
     """
     # Arrange
     mock_response = MagicMock()
-    mock_response.json.return_value = [
-        {
-            "name": "Test Card",
-            "url": "/static/images/cards/test_card.jpg",
-            "ever_drawn_win_rate": 0.6,
-            "avg_seen": 2.5,
-            "drawn_improvement_win_rate": 0.05,
-            "drawn_game_count": 1000,
-        }
-    ]
+    mock_response.json.return_value = {
+        "copyright": "(c) 2026 17Lands LLC",
+        "data": [
+            {
+                "name": "Test Card",
+                "url": "/static/images/cards/test_card.jpg",
+                "ever_drawn_win_rate": 0.6,
+                "avg_seen": 2.5,
+                "drawn_improvement_win_rate": 0.05,
+                "drawn_game_count": 1000,
+            }
+        ],
+    }
     mock_get.return_value = mock_response
 
     set_code = "TLA"
@@ -132,6 +151,34 @@ def test_download_card_ratings(mock_get, seventeenlands):
     ]
     assert len(card_data["Test Card"][constants.DATA_SECTION_RATINGS]) == 1
     mock_get.assert_called_once()
+    called_url = mock_get.call_args.args[0]
+    assert called_url.startswith("https://www.17lands.com/api/card_data?")
+    assert "event_type=PremierDraft" in called_url
+    assert "time_period=ALL_TIME" in called_url
+    assert "start_date" not in called_url
+
+
+def test_process_card_ratings_accepts_wrapped_payload(seventeenlands):
+    wrapped = {
+        "data": [
+            {
+                "name": "V'Ger, the Intruder",
+                "ever_drawn_win_rate": 0.55992281,
+                "ever_drawn_game_count": 19692,
+                "avg_seen": 3.9714473,
+            }
+        ]
+    }
+
+    card_data = {}
+    seventeenlands.process_card_ratings("All Decks", wrapped, card_data)
+
+    ratings = card_data["V'Ger, the Intruder"][constants.DATA_SECTION_RATINGS][0][
+        "All Decks"
+    ]
+    assert ratings[constants.DATA_FIELD_GIHWR] == 55.99
+    assert ratings[constants.DATA_FIELD_GIH] == 19692
+    assert ratings[constants.DATA_FIELD_ALSA] == 3.97
 
 
 @patch("src.seventeenlands.requests.get")

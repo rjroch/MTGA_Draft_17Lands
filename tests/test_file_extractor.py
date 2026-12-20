@@ -8,6 +8,9 @@ from src.file_extractor import (
     extract_types,
     initialize_card_data,
     check_date,
+    translate_windows_path,
+    retrieve_arena_directory,
+    linux_arena_data_directories,
 )
 from src import constants
 from src.utils import Result, normalize_color_string
@@ -149,6 +152,59 @@ def test_retrieve_17lands_color_ratings_passes_threshold(
     mock_sl_instance.download_color_ratings.assert_called_once()
     call_kwargs = mock_sl_instance.download_color_ratings.call_args.kwargs
     assert call_kwargs["threshold"] == custom_threshold
+
+
+@pytest.mark.parametrize(
+    "windows_path, expected",
+    [
+        (
+            "C:/Program Files/Wizards of the Coast/MTGA/MTGA_Data",
+            "/mnt/c/Program Files/Wizards of the Coast/MTGA/MTGA_Data",
+        ),
+        (
+            r"C:\Program Files\Wizards of the Coast\MTGA\MTGA_Data",
+            "/mnt/c/Program Files/Wizards of the Coast/MTGA/MTGA_Data",
+        ),
+        ("/home/randy/MTGA_Data", "/home/randy/MTGA_Data"),
+        ("", ""),
+    ],
+)
+def test_translate_windows_path_on_linux(windows_path, expected, monkeypatch):
+    monkeypatch.setattr("src.file_extractor.sys.platform", "linux")
+    assert translate_windows_path(windows_path) == expected
+
+
+def test_retrieve_arena_directory_maps_windows_log_path_on_linux(monkeypatch, tmp_path):
+    monkeypatch.setattr("src.file_extractor.sys.platform", "linux")
+    log_file = tmp_path / "Player.log"
+    log_file.write_text(
+        "Mono path[0] = 'C:/Program Files/Wizards of the Coast/MTGA/MTGA_Data/Managed'\n",
+        encoding="utf-8",
+    )
+    wsl_path = "/mnt/c/Program Files/Wizards of the Coast/MTGA/MTGA_Data"
+
+    def fake_exists(path):
+        return path == wsl_path
+
+    monkeypatch.setattr("src.file_extractor.os.path.exists", fake_exists)
+    assert retrieve_arena_directory(str(log_file)) == wsl_path
+
+
+def test_retrieve_arena_directory_empty_log_location():
+    assert retrieve_arena_directory("") == ""
+    assert retrieve_arena_directory(None) == ""
+
+
+def test_linux_arena_data_directories_includes_home_symlink(monkeypatch, tmp_path):
+    home_data = tmp_path / "MTGA_Data"
+    home_data.mkdir()
+    monkeypatch.setattr(
+        "src.file_extractor.os.path.expanduser", lambda path: str(tmp_path)
+    )
+    monkeypatch.setattr("src.file_extractor.constants.LOCAL_DATA_FOLDER_PATH_LINUX", None)
+    monkeypatch.setattr("src.file_extractor.os.path.isdir", lambda path: False)
+    found = linux_arena_data_directories()
+    assert str(home_data) in found
 
 
 def test_file_extractor_default_threshold():

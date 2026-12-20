@@ -17,7 +17,8 @@ from src.constants import (
     LIMITED_TYPE_STRING_DRAFT_PREMIER,
     LIMITED_TYPE_STRING_DRAFT_QUICK,
     LIMITED_TYPE_STRING_DRAFT_BOT,
-    LIMITED_USER_GROUP_ALL
+    LIMITED_USER_GROUP_ALL,
+    GITHUB_RELEASES_URL,
 )
 try:
     import win32api
@@ -238,7 +239,10 @@ class Notifications:
                     if self._update_executable():
                         return True
                 else:
-                    message_string = f"Update {self.new_version} is now available.\n\nCheck https://github.com/unrealities/MTGA_Draft_17Lands/releases for more details."
+                    message_string = (
+                        f"Update {self.new_version} is now available.\n\n"
+                        f"Check {GITHUB_RELEASES_URL} for more details."
+                    )
                     tkinter.messagebox.showinfo(title="Update", message=message_string)
         except Exception as error:
             logger.error(error)
@@ -257,7 +261,9 @@ class Notifications:
             else:
                 tkinter.messagebox.showerror(
                     title="Download Failed",
-                    message="Visit https://github.com/unrealities/MTGA_Draft_17Lands/releases to manually download the new version."
+                    message=(
+                        f"Visit {GITHUB_RELEASES_URL} to manually download the new version."
+                    )
                 )
         return False
     def _check_version(self) -> bool:

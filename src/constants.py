@@ -5,6 +5,14 @@ APPLICATION_VERSION = 3.38
 OLD_APPLICATION_VERSION = "0320"
 PREVIOUS_APPLICATION_VERSION = "0337"
 
+GITHUB_USER = "rjroch"
+GITHUB_REPO = "MTGA_Draft_17Lands"
+GITHUB_REPO_URL = f"https://github.com/{GITHUB_USER}/{GITHUB_REPO}"
+GITHUB_RELEASES_URL = f"{GITHUB_REPO_URL}/releases"
+GITHUB_RELEASES_LATEST_API = (
+    f"https://api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest"
+)
+
 FONT_SANS_SERIF = "Arial"
 FONT_MONO_SPACE = "Courier"
 
@@ -264,6 +272,22 @@ LOCAL_DATA_FOLDER_PATH_LINUX = next(
                 "MTGA",
                 "MTGA_Data",
             ),
+            # WSL: Windows Arena install
+            os.path.join(
+                "/mnt/c",
+                "Program Files",
+                "Wizards of the Coast",
+                "MTGA",
+                "MTGA_Data",
+            ),
+            os.path.join(
+                "/mnt/c",
+                "Program Files (x86)",
+                "Wizards of the Coast",
+                "MTGA",
+                "MTGA_Data",
+            ),
+            os.path.join(os.path.expanduser("~"), "MTGA_Data"),
         ],
     ),
     None,

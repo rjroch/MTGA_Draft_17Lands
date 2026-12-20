@@ -3,6 +3,7 @@ import requests
 import re
 from src.logger import create_logger
 from src.constants import (
+    APPLICATION_VERSION,
     WIN_RATE_OPTIONS,
     DATA_FIELD_17LANDS_DICT,
     DATA_SECTION_IMAGES,
@@ -18,9 +19,15 @@ from src.constants import (
 )
 
 URL_17LANDS = "https://www.17lands.com"
+CARD_DATA_ENDPOINT = f"{URL_17LANDS}/api/card_data"
 IMAGE_17LANDS_SITE_PREFIX = "/static/images/"
 COLOR_FILTER = [c for c in DECK_COLORS if c not in [FILTER_OPTION_ALL_DECKS, "Auto"]]
 REQUEST_TIMEOUT = 30
+ALL_TIME_PERIOD = "ALL_TIME"
+REQUEST_HEADERS = {
+    "User-Agent": f"MTGA_Draft_17Lands/{APPLICATION_VERSION}",
+    "Accept": "application/json",
+}
 
 logger = create_logger()
 
@@ -31,6 +38,12 @@ class Seventeenlands:
     ):
         from src.utils import normalize_color_string
 
+        # The live card_data API ignores start_date/end_date and keys off
+        # time_period (ALL_TIME, LAST_WEEK, LAST_DAY, ...). ALL_TIME matches
+        # the 17Lands card_data table. Dates stay in the signature because
+        # FileExtractor still records them in the dataset metadata.
+        _ = (start_date, end_date)
+
         user_group_param = (
             ""
             if user_group == LIMITED_USER_GROUP_ALL
@@ -38,8 +51,8 @@ class Seventeenlands:
         )
         std_color = normalize_color_string(color)
         url = (
-            f"https://www.17lands.com/card_ratings/data?expansion={set_code}"
-            f"&format={draft}&start_date={start_date}&end_date={end_date}{user_group_param}"
+            f"{CARD_DATA_ENDPOINT}?expansion={set_code}"
+            f"&event_type={draft}&time_period={ALL_TIME_PERIOD}{user_group_param}"
         )
         if std_color != FILTER_OPTION_ALL_DECKS:
             url += f"&colors={std_color}"
@@ -53,7 +66,9 @@ class Seventeenlands:
         url = self.build_card_ratings_url(
             set_code, draft, start_date, end_date, user_group, colors
         )
-        response = requests.get(url, timeout=REQUEST_TIMEOUT)
+        response = requests.get(
+            url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS
+        )
         response.raise_for_status()
         self.process_card_ratings(
             normalize_color_string(colors), response.json(), card_data
@@ -72,13 +87,16 @@ class Seventeenlands:
         url = self._build_color_ratings_url(
             set_code, draft, start_date, end_date, user_group
         )
-        response = requests.get(url, timeout=REQUEST_TIMEOUT)
+        response = requests.get(
+            url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS
+        )
         response.raise_for_status()
         return self._process_color_ratings(
             response.json(), color_filter or COLOR_FILTER, threshold
         )
 
     def process_card_ratings(self, color, cards, card_data):
+        cards = self._card_data_rows(cards)
         for card in cards:
             try:
                 name = card.get(DATA_FIELD_NAME, "")
@@ -158,3 +176,11 @@ class Seventeenlands:
                 continue
 
         return (color_ratings, game_count)
+
+    def _card_data_rows(self, payload: Any) -> List[Dict]:
+        """Unwrap the live {data: [...]} card_data envelope, or accept a bare list."""
+        if isinstance(payload, dict):
+            payload = payload.get("data")
+        if not isinstance(payload, list):
+            raise ValueError("17Lands card data payload does not contain a data list.")
+        return payload

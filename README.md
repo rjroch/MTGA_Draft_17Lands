@@ -6,7 +6,7 @@ Magic: The Gathering Arena draft tool that utilizes 17Lands data.
 
 **Supported Events:** Premier Draft, Traditional Draft, Quick Draft, Sealed, and Traditional Sealed
   
-![Premier_Draft](https://github.com/unrealities/MTGA_Draft_17Lands/blob/main/assets/96687942/9d7283ff-cb8b-46f9-8d72-7bf531d707b1.png)
+![Premier_Draft](https://github.com/rjroch/MTGA_Draft_17Lands/blob/main/assets/96687942/9d7283ff-cb8b-46f9-8d72-7bf531d707b1.png)
 
 ## Table of Contents
 
@@ -45,7 +45,7 @@ Magic: The Gathering Arena draft tool that utilizes 17Lands data.
 
 ## Run Steps: Windows Executable (Windows Only)
 
-- **Step 1:** Download the latest zip file from the [releases page](https://github.com/unrealities/MTGA_Draft_17Lands/releases).
+- **Step 1:** Download the latest zip file from the [releases page](https://github.com/rjroch/MTGA_Draft_17Lands/releases).
 - **Step 2:** Unzip and double-click the exe file to start the installation.
 - **Step 3:** (Optional) Go to the installed folder and right-click the executable (`MTGA_Draft_Tool.exe`), click properties, compatibility tab, and check "Run this program as an administrator."
   - This step is only required if the application is installed in a directory with write restrictions (i.e., `Program Files` and `Program Files (x86)`).
@@ -66,8 +66,8 @@ Magic: The Gathering Arena draft tool that utilizes 17Lands data.
 
 ## Run Steps: Python (Windows/Mac/Linux)
 
-- **Step 1:** [Download](https://github.com/unrealities/MTGA_Draft_17Lands/archive/refs/heads/main.zip) and unzip the `MTGA_Draft_17Lands-main.zip` file or clone the repository.
-  - Some recent Python-related bug fixes have been made since the 3.10 release. Please download the code from the [main branch](https://github.com/unrealities/MTGA_Draft_17Lands/archive/refs/heads/main.zip) instead of the 3.10 release.
+- **Step 1:** [Download](https://github.com/rjroch/MTGA_Draft_17Lands/archive/refs/heads/main.zip) and unzip the `MTGA_Draft_17Lands-main.zip` file or clone the repository.
+  - Some recent Python-related bug fixes have been made since the 3.10 release. Please download the code from the [main branch](https://github.com/rjroch/MTGA_Draft_17Lands/archive/refs/heads/main.zip) instead of the 3.10 release.
 - **Step 2:** Download and install Python 3.12.
   - [Windows](https://www.python.org/downloads/windows/).
   - [Mac](https://www.python.org/downloads/macos/).
@@ -101,7 +101,7 @@ Magic: The Gathering Arena draft tool that utilizes 17Lands data.
 
 ## Steps to Build the Windows Executable
 
-**Note:** This project uses a [GitHub Action](https://github.com/unrealities/MTGA_Draft_17Lands/actions/workflows/build-windows-exe.yml) to perform the following steps.
+**Note:** This project uses a [GitHub Action](https://github.com/rjroch/MTGA_Draft_17Lands/actions/workflows/build-windows-exe.yml) to perform the following steps.
 
 - **Step 1:** Download and install Python 3.12.
 - **Step 2:** Install the Python package installer Pip by opening the terminal and entering ```python -m ensurepip --upgrade```.
@@ -147,8 +147,8 @@ Magic: The Gathering Arena draft tool that utilizes 17Lands data.
 
 ## Menu Features
 
-![Settings_Dark](https://github.com/unrealities/MTGA_Draft_17Lands/blob/main/assets/96687942/642a0795-e407-410e-b8d6-6332f3083ac7.png)
-![Settings_Colors](https://github.com/unrealities/MTGA_Draft_17Lands/blob/main/assets/96687942/90c6b3df-0ade-4f32-a1be-b2ef40cedc32.png)
+![Settings_Dark](https://github.com/rjroch/MTGA_Draft_17Lands/blob/main/assets/96687942/642a0795-e407-410e-b8d6-6332f3083ac7.png)
+![Settings_Colors](https://github.com/rjroch/MTGA_Draft_17Lands/blob/main/assets/96687942/90c6b3df-0ade-4f32-a1be-b2ef40cedc32.png)
 
 - **Read Draft Logs:** Read the log file from a draft by selecting `File->Read Draft Log`. Select a file that has the following naming scheme `DraftLog_<Set>_<Draft Type>_<Draft_ID>.log` file to read the file.
 - **Export Draft Data:** Export the full history of the current draft (every pack seen and pick made) to a CSV or JSON file by selecting `File->Export Draft Data`.
@@ -243,7 +243,7 @@ Application debug logs are stored in the `Debug` folder, and draft logs are stor
 - **Win Rate Ratings:** The application will calculate the mean and standard deviation to identify an upper and lower limit (-1.67 to 2.00 standard deviations from the mean) and perform the following calculation to determine a card's rating: `((card_gihwr - lower_limit) / (upper_limit - lower_limit)) * 5.0`
   - Example: If the calculated mean and standard deviation for a set are 56.8% and 4.68, then the upper limit will be `56.8 + 2.00 * 4.68 = 66.16%`, the lower limit will be `56.8 - 1.67 * 4.68 = 48.98%`, and the resulting rating for a card with a win rate of 62% will be `(((62 - 48.98) / (66.16 - 48.98)) * 5.0 = 3.7)`
 
-- **Bayesian Average:** When this feature is activated, the win rate data is subjected to a Bayesian average calculation that considers specific assumptions (e.g., an anticipated range of 40-60% with a mean of 50%). This Bayesian average considers prior assumptions and observed data, providing a more reliable estimation of the win rate, particularly in small sample sizes (less than 200 samples) or where data availability is limited. A comprehensive explanation can be found [here](https://github.com/unrealities/MTGA_Draft_17Lands/issues/5#issuecomment-1075193138).
+- **Bayesian Average:** When this feature is activated, the win rate data is subjected to a Bayesian average calculation that considers specific assumptions (e.g., an anticipated range of 40-60% with a mean of 50%). This Bayesian average considers prior assumptions and observed data, providing a more reliable estimation of the win rate, particularly in small sample sizes (less than 200 samples) or where data availability is limited.
   - Enabled: The application will apply this calculation to all win rate data. However, the adjustment made by the calculation will gradually diminish as the sample count, such as the number of games in hand for the Games in Hand Win Rate, reaches 200. As the sample size increases, the Bayesian average will be more influenced by the observed data rather than the prior assumptions, resulting in a more reliable estimation of the win rate.
   - Disabled: The application will not apply this calculation to the win rate data.
   - **As of September 2023, this feature has become obsolete. The 17Lands endpoint no longer provides win rate data for cards with fewer than 500 samples.**

@@ -302,7 +302,8 @@ class Overlay(ScaledWindow):
                 self.arena_file
             )
         else:
-            self.configuration.settings.database_location = args.file
+            self.configuration.settings.database_location = args.data
+            write_configuration(self.configuration)
         logger.info(
             "Card Data Location: %s", self.configuration.settings.database_location
         )
@@ -786,7 +787,15 @@ class Overlay(ScaledWindow):
         if platform == constants.PLATFORM_ID_OSX:
             self.configuration.features.hotkey_enabled = False
         else:
-            self.root.call("source", "dark_mode.tcl")
+            # Resolve path so it works from source and when frozen (EXE/installer).
+            if getattr(sys, "frozen", False):
+                base = path.dirname(sys.executable)
+            else:
+                base = path.dirname(path.dirname(path.abspath(__file__)))
+            tcl_path = path.join(base, "dark_mode.tcl")
+            if path.exists(tcl_path):
+                tcl_path_safe = tcl_path.replace("\\", "/")
+                self.root.call("source", tcl_path_safe)
         self.__adjust_overlay_scale()
         self.__configure_fonts(platform)
 
@@ -3572,7 +3581,7 @@ class Overlay(ScaledWindow):
 
             github_url = Label(
                 popup,
-                text="https://github.com/unrealities/MTGA_Draft_17Lands",
+                text=constants.GITHUB_REPO_URL,
                 style="MainSections.TLabel",
                 anchor="c",
                 foreground="#0066CC",
@@ -3736,6 +3745,10 @@ class Overlay(ScaledWindow):
             # Update configuration if the log file matches the expected name
             if constants.LOG_NAME in self.arena_file:
                 self.configuration.settings.arena_log_location = self.arena_file
+                detected_data = retrieve_arena_directory(self.arena_file)
+                if detected_data:
+                    self.configuration.settings.database_location = detected_data
+                    logger.info("Card Data Location: %s", detected_data)
                 write_configuration(self.configuration)
 
     def __update_event_files_callback(self):

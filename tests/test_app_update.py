@@ -1,64 +1,113 @@
-import pytest
+import io
+import json
 import os
-import sys
-from src.app_update import AppUpdate
+import zipfile
+from unittest.mock import patch
+
+import pytest
+
+from src.app_update import AppUpdate, UPDATE_LATEST_URL
 from src.constants import (
+    GITHUB_RELEASES_LATEST_API,
+    GITHUB_REPO,
+    GITHUB_USER,
     OLD_APPLICATION_VERSION,
-    PREVIOUS_APPLICATION_VERSION
 )
+
 
 @pytest.fixture
 def app_update():
     return AppUpdate()
 
-@pytest.fixture
-def invalid_search_location():
-    return "http://invalid_location"
 
-@pytest.fixture
-def valid_search_location_old():
-    return "https://api.github.com/repos/unrealities/MTGA_Draft_17Lands/releases/163580064"
+def _release_json(version: str) -> dict:
+    filename = f"MTGA_Draft_Tool_V{version}.zip"
+    return {
+        "assets": [
+            {
+                "name": filename,
+                "browser_download_url": (
+                    f"https://github.com/{GITHUB_USER}/{GITHUB_REPO}/releases/download/"
+                    f"MTGA_Draft_Tool_V{version}/{filename}"
+                ),
+            }
+        ]
+    }
 
-@pytest.fixture
-def valid_search_location_latest():
-    return "https://api.github.com/repos/unrealities/MTGA_Draft_17Lands/releases/latest"
 
-@pytest.fixture
-def invalid_input_url():
-    return "http://invalid_url"
+class _UrlResponse:
+    def __init__(self, body: bytes):
+        self._body = io.BytesIO(body)
 
-@pytest.fixture
-def valid_input_url_zip():
-    return f'https://github.com/unrealities/MTGA_Draft_17Lands/releases/download/MTGA_Draft_Tool_V{PREVIOUS_APPLICATION_VERSION}/MTGA_Draft_Tool_V{PREVIOUS_APPLICATION_VERSION}.zip'
-    
-@pytest.fixture
-def output_filename():
-    return "test_file.exe"
+    def read(self, *args, **kwargs):
+        return self._body.read(*args, **kwargs)
 
-@pytest.mark.skipif(sys.platform == 'darwin', reason="Skipping on macOS because of Github API rate limiting")
-def test_retrieve_file_version_latest_success(app_update, valid_search_location_latest):
-    version, file_location = app_update.retrieve_file_version(valid_search_location_latest)
-    assert isinstance(version, str) and isinstance(float(version), float)
-    assert isinstance(file_location, str)
-    assert len(file_location) != 0
+    def __enter__(self):
+        return self
 
-@pytest.mark.skipif(sys.platform == 'darwin', reason="Skipping on macOS because of Github API rate limiting")
-def test_retrieve_file_version_old_success(app_update, valid_search_location_old):
-    version, file_location = app_update.retrieve_file_version(valid_search_location_old)
+    def __exit__(self, *args):
+        return False
+
+
+def test_update_latest_url_points_to_repo():
+    assert GITHUB_USER == "rjroch"
+    assert GITHUB_REPO == "MTGA_Draft_17Lands"
+    assert UPDATE_LATEST_URL == GITHUB_RELEASES_LATEST_API
+    assert GITHUB_USER in UPDATE_LATEST_URL
+    assert "unrealities" not in UPDATE_LATEST_URL.lower()
+
+
+@patch("src.app_update.urllib.request.urlopen")
+def test_retrieve_file_version_latest_success(mock_urlopen, app_update):
+    payload = _release_json("0338")
+    mock_urlopen.return_value = _UrlResponse(json.dumps(payload).encode())
+
+    version, file_location = app_update.retrieve_file_version()
+
+    assert version == "0338"
+    assert file_location == payload["assets"][0]["browser_download_url"]
+    assert GITHUB_USER in file_location
+    assert mock_urlopen.call_args[0][0] == UPDATE_LATEST_URL
+
+
+@patch("src.app_update.urllib.request.urlopen")
+def test_retrieve_file_version_old_success(mock_urlopen, app_update):
+    payload = _release_json(OLD_APPLICATION_VERSION)
+    mock_urlopen.return_value = _UrlResponse(json.dumps(payload).encode())
+
+    version, _file_location = app_update.retrieve_file_version(UPDATE_LATEST_URL)
+
     assert version == OLD_APPLICATION_VERSION
 
-@pytest.mark.skipif(sys.platform == 'darwin', reason="Skipping on macOS because of Github API rate limiting")
-def test_retrieve_file_version_failure(app_update, invalid_search_location):
-    version, file_location = app_update.retrieve_file_version(invalid_search_location)
+
+def test_retrieve_file_version_failure(app_update):
+    version, file_location = app_update.retrieve_file_version("http://invalid_location")
     assert version == ""
     assert file_location == ""
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
-def test_download_file_zip_success(app_update, valid_input_url_zip, output_filename):
-    output_location = app_update.download_file(valid_input_url_zip, output_filename)
-    assert isinstance(output_location, str) and os.path.exists(output_location)
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
-def test_download_file_failure(app_update, invalid_input_url, output_filename):
-    output_location = app_update.download_file(invalid_input_url, output_filename)
+def _zip_bytes() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("MTGA_Draft_Tool_Setup.exe", b"placeholder")
+    return buffer.getvalue()
+
+
+@patch("src.app_update.urllib.request.urlopen")
+def test_download_file_zip_success(mock_urlopen, app_update):
+    mock_urlopen.return_value = _UrlResponse(_zip_bytes())
+    output_filename = "test_file.exe"
+    output_location = app_update.download_file(
+        (
+            f"https://github.com/{GITHUB_USER}/{GITHUB_REPO}/releases/download/"
+            "MTGA_Draft_Tool_V0337/MTGA_Draft_Tool_V0337.zip"
+        ),
+        output_filename,
+    )
+    assert isinstance(output_location, str) and os.path.exists(output_location)
+    os.remove(output_location)
+
+
+def test_download_file_failure(app_update):
+    output_location = app_update.download_file("http://invalid_url", "test_file.exe")
     assert output_location == ""

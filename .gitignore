@@ -1,6 +1,9 @@
 # Ignore files created by the app
 config.json
 
+# Ignore Logs symlink for local testing
+Logs
+
 # Ignore folders created by the app
 Debug/
 Downloads/
